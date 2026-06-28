@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Spending Review - Dashboard</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f1117">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #1a1d27;
+    --card-border: #2a2e3a;
+    --text: #e8e9ed;
+    --muted: #9aa0ad;
+    --green: #4ade80;
+    --red: #f87171;
+    --accent: #60a5fa;
+    --accent2: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    padding: 24px;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); margin-bottom: 20px; font-size: 13px; }
+  .filters {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+    align-items: center;
+  }
+  .filters label { font-size: 12px; color: var(--muted); margin-right: 4px; }
+  select, input[type=text], input[type=date] {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    color-scheme: dark;
+  }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .kpi .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .kpi .value { font-size: 22px; font-weight: 600; }
+  .kpi .value.pos { color: var(--green); }
+  .kpi .value.neg { color: var(--red); }
+  .grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .grid3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 900px) {
+    .grid, .grid3 { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 12px; color: var(--text); }
+  canvas { max-height: 360px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--card-border);
+  }
+  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--card); }
+  td.amount-pos { color: var(--green); text-align: right; }
+  td.amount-neg { color: var(--red); text-align: right; }
+  .table-wrap { max-height: 420px; overflow-y: auto; }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #2a2e3a;
+    color: var(--muted);
+  }
+  .dropzone {
+    border: 2px dashed var(--card-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--muted);
+    transition: border-color .15s, background .15s;
+  }
+  .dropzone.dragover {
+    border-color: var(--accent);
+    background: rgba(96,165,250,0.08);
+  }
+  .dropzone button {
+    background: var(--accent);
+    color: #0f1117;
+    border: none;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .dropzone .status { margin-left: auto; font-size: 12px; }
+  .dropzone .status.ok { color: var(--green); }
+  .dropzone .status.err { color: var(--red); }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .card-header h2 { margin: 0; }
+  .table-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #fSearch { min-width: 220px; }
+  .btn-export {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .btn-export:hover { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<h1>Spending Review - Dashboard</h1>
+<div class="subtitle">BBVA + Revolut</div>
+
+<div class="dropzone" id="dropzone">
+  <button id="btnCarica" type="button">Carica file Excel aggiornato</button>
+  <span>oppure trascina qui il file "Spending Review.xlsx"</span>
+  <input type="file" id="fileInput" accept=".xlsx" style="display:none">
+  <span class="status" id="loadStatus">Dati di esempio incorporati nella pagina (potrebbero non essere aggiornati)</span>
+</div>
+
+<div class="filters">
+  <div><label>Conto</label>
+    <select id="fConto">
+      <option value="">Tutti</option>
+      <option value="BBVA">BBVA</option>
+      <option value="REVOLUT">REVOLUT</option>
+    </select>
+  </div>
+  <div><label>Macroarea</label>
+    <select id="fMacro"><option value="">Tutte</option></select>
+  </div>
+  <div><label>Da</label><input type="date" id="fFrom"></div>
+  <div><label>A</label><input type="date" id="fTo"></div>
+  <div><label>Tipo</label>
+    <select id="fTipo">
+      <option value="">Tutti</option>
+      <option value="uscite">Solo uscite</option>
+      <option value="entrate">Solo entrate</option>
+    </select>
+  </div>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Spese per macroarea</h2>
+    <canvas id="chartMacro"></canvas>
+  </div>
+  <div class="card">
+    <h2>Distribuzione spese (top categorie)</h2>
+    <canvas id="chartPie"></canvas>
+  </div>
+</div>
+
+<div class="grid3">
+  <div class="card">
+    <h2>Andamento mensile (entrate vs uscite)</h2>
+    <canvas id="chartMonthly"></canvas>
+  </div>
+  <div class="card">
+    <h2>Saldo cumulato nel tempo</h2>
+    <canvas id="chartCumulative"></canvas>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2>Dettaglio movimenti <span class="tag" id="rowCount"></span></h2>
+    <div class="table-tools">
+      <input type="text" id="fSearch" placeholder="Cerca nella tabella...">
+      <button class="btn-export" id="btnExport" type="button">Esporta Excel</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Data</th><th>Conto</th><th>Descrizione</th><th>Macroarea</th><th style="text-align:right">Importo (EUR)</th></tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+let RAW = [{"date":"2026-06-27","causale":"ADS MUGGIANO EST         MILANO       IT","movimento":"PAGAMENTO CON CARTA","importo":-7,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-26","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-25","causale":"ADS MUGGIANO EST         MILANO       IT","movimento":"PAGAMENTO CON CARTA","importo":-11,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-24","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-24","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-06-22","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-20","causale":"GREEN SMOKE","movimento":"PAGAMENTO CON CARTA","importo":-45,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-19","causale":"ESSO","movimento":"PAGAMENTO CON CARTA","importo":-24.19,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-19","causale":"BONIFICO RICEVUTO","movimento":"REGALO PER LA MACCHINA","importo":500,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-06-18","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-40,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-18","causale":"TABACCHERIA DI MEI ALE","movimento":"PAGAMENTO CON CARTA","importo":-10,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-17","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-06-16","causale":"ESSO","movimento":"PAGAMENTO CON CARTA","importo":-11,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-16","causale":"ESSO","movimento":"PAGAMENTO CON CARTA","importo":-18,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-15","causale":"PAN AIRONG","movimento":"PAGAMENTO CON CARTA","importo":-10,"macroarea":"Bar/Alimentari","conto":"BBVA"},{"date":"2026-06-15","causale":"BONIFICO RICEVUTO","movimento":"TRATTAMENTO INTEGRATIVO 21/2020  E. 98,63","importo":98.63,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-06-15","causale":"BONIFICO RICEVUTO","movimento":"REGALO PER LA MACCHINA","importo":500,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-06-14","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-30,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-13","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-30,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-13","causale":"donationalerts.com","movimento":"PAGAMENTO CON CARTA","importo":-5.5,"macroarea":"Intrattenimento online","conto":"BBVA"},{"date":"2026-06-12","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-10","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-06-08","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-08","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-08","causale":"BONIFICO RICEVUTO","movimento":"INDENNITA NASPI   N.  30 GIORNI DA  1/05/2026 A 31/05/2026  E.   936,6  1 INDENNITA +1.007,70","importo":936.61,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-06-06","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-12.5,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-04","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-10.7,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-06-04","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-40,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-04","causale":"TRASFERIMENTO DA CONTO","movimento":"YULIIA MILCHAK","importo":100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-06-03","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-20,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-06-01","causale":"LIQUIDAZIONE INTERESSI-COMMISSIONI-SPESE","movimento":null,"importo":0.7,"macroarea":"Spese/interessi bancari","conto":"BBVA"},{"date":"2026-05-30","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-10.7,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-30","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-30","causale":"TRASFERIMENTO DA CONTO","movimento":"YULIIA MILCHAK","importo":100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-05-29","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-10.7,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-27","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-27","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-05-24","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-25,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-23","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-100,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-23","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-21","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-3.5,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-21","causale":"GREEN SMOKE","movimento":"PAGAMENTO CON CARTA","importo":-113.5,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-21","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-20","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-05-18","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-10,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-17","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.4,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-16","causale":"GREEN SMOKE","movimento":"PAGAMENTO CON CARTA","importo":-27,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-16","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-14","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-13","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-05-12","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-12","causale":"BONIFICO RICEVUTO","movimento":"TRATTAMENTO INTEGRATIVO 21/2020  E. 52,60","importo":52.6,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-05-11","causale":"GREEN SMOKE","movimento":"PAGAMENTO CON CARTA","importo":-27,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-10","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-08","causale":"TABACCHERIA DI MEI ALE","movimento":"PAGAMENTO CON CARTA","importo":-20,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-08","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-07","causale":"BONIFICO RICEVUTO","movimento":"INDENNITA NASPI   N.  30 GIORNI DA  1/04/2026 A 30/04/2026  E.   936,6  1 INDENNITA +1.007,70","importo":936.61,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-05-06","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-30,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-01","causale":"LIQUIDAZIONE INTERESSI-COMMISSIONI-SPESE","movimento":null,"importo":-3.3,"macroarea":"Spese/interessi bancari","conto":"BBVA"},{"date":"2026-05-05","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-05-01","causale":"LIQUIDAZIONE INTERESSI-COMMISSIONI-SPESE","movimento":null,"importo":3.97,"macroarea":"Spese/interessi bancari","conto":"BBVA"},{"date":"2026-05-03","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-05-02","causale":"TRASFERIMENTO DA CONTO","movimento":"YULIIA MILCHAK","importo":100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-04-30","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-30","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-30,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-29","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-29","causale":"TRASFERIMENTO DA CONTO","movimento":"YULIIA MILCHAK","importo":100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-04-28","causale":"XIA JIE XIN","movimento":"PAGAMENTO CON CARTA","importo":-1.2,"macroarea":"Bar/Alimentari","conto":"BBVA"},{"date":"2026-04-27","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-40,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-25","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-18.7,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-25","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-25","causale":"TRASFERIMENTO DA CONTO","movimento":"YULIIA MILCHAK","importo":100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-04-23","causale":"GREEN SMOKE","movimento":"PAGAMENTO CON CARTA","importo":-18,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-21","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-21","causale":"FARMACIA SEGURO SNC","movimento":"PAGAMENTO CON CARTA","importo":-33,"macroarea":"Salute","conto":"BBVA"},{"date":"2026-04-21","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-54,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-17","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-5.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-17","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-16","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-15","causale":"TABACCHERIA MANTOVANI","movimento":"PAGAMENTO CON CARTA","importo":-5.8,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-15","causale":"BONIFICO ESEGUITO","movimento":"Giro","importo":-200,"macroarea":"Bonifici a beneficiario esterno (Alex Stuani)","conto":"BBVA"},{"date":"2026-04-15","causale":"TRASFERIMENTO DA CONTO","movimento":"YULIIA MILCHAK","importo":200,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-04-15","causale":"BONIFICO RICEVUTO","movimento":"TRATTAMENTO INTEGRATIVO 21/2020  E. 46,03","importo":46.03,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-04-15","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-04-14","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-13","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-12","causale":"BONIFICO ESEGUITO","movimento":"Giro","importo":-100,"macroarea":"Bonifici a beneficiario esterno (Alex Stuani)","conto":"BBVA"},{"date":"2026-04-11","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-11","causale":"ADS ROZZANO EST","movimento":"PAGAMENTO CON CARTA","importo":-5.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-10","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-10.7,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-09","causale":"BONIFICO RICEVUTO","movimento":"INDENNITA NASPI   N.  16 GIORNI DA  16/03/2026 A 31/03/2026  E.   499,5 3 INDENNITA +  537,44","importo":499.53,"macroarea":"Entrata (bonifico ricevuto)","conto":"BBVA"},{"date":"2026-04-08","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-08","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-04-07","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-04","causale":"Revolut**7790*           Dublin       IE","movimento":"PAGAMENTO CON CARTA","importo":-50,"macroarea":"Ricariche Revolut","conto":"BBVA"},{"date":"2026-04-03","causale":"GREEN SMOKE","movimento":"PAGAMENTO CON CARTA","importo":-81,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-03","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-5.4,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-02","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-3.5,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-01","causale":"LIQUIDAZIONE INTERESSI-COMMISSIONI-SPESE","movimento":null,"importo":3.34,"macroarea":"Spese/interessi bancari","conto":"BBVA"},{"date":"2026-04-01","causale":"ADS MUGGIANO EST","movimento":"PAGAMENTO CON CARTA","importo":-16.2,"macroarea":"Tabacchi/Vape","conto":"BBVA"},{"date":"2026-04-01","causale":"TRASFERIMENTO SU CONTO","movimento":"IT69M0357601601010001908556","importo":-100,"macroarea":"Giroconto interno (salvadanaio BBVA)","conto":"BBVA"},{"date":"2026-04-03","descrizione":"Tabaccheria","tipo":"Esercente","importo":-20,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-04-03","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-04","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-04","descrizione":"Notino","tipo":"Esercente","importo":-55.09,"macroarea":"Salute/Bellezza","conto":"REVOLUT"},{"date":"2026-04-04","descrizione":"Deliveroo","tipo":"Esercente","importo":-26.57,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-04-05","descrizione":"Action","tipo":"Esercente","importo":-10.7,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-06","descrizione":"Coop","tipo":"Esercente","importo":-18.64,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-08","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":0.03,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-08","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-09","descrizione":"Coop","tipo":"Esercente","importo":-6.82,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-09","descrizione":"Action","tipo":"Esercente","importo":-10.45,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-10","descrizione":"Coop","tipo":"Esercente","importo":-12.79,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-11","descrizione":"Action","tipo":"Esercente","importo":-12.16,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-11","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-13","descrizione":"Coop","tipo":"Esercente","importo":-30.65,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-13","descrizione":"Coop","tipo":"Esercente","importo":-2.78,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-13","descrizione":"Deliveroo","tipo":"Esercente","importo":-19.49,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-04-13","descrizione":"Coop","tipo":"Esercente","importo":-8.5,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-13","descrizione":"Action","tipo":"Esercente","importo":-9.44,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-13","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-14","descrizione":"in's mercato","tipo":"Esercente","importo":-16.82,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-14","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-15","descrizione":"Coop","tipo":"Esercente","importo":-30.08,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-15","descrizione":"Action","tipo":"Esercente","importo":-24.58,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-15","descrizione":"Dedem SpA","tipo":"Esercente","importo":-7,"macroarea":"Altro","conto":"REVOLUT"},{"date":"2026-04-17","descrizione":"Coop","tipo":"Esercente","importo":-6.76,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-17","descrizione":"Action","tipo":"Esercente","importo":-5.17,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-17","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-18","descrizione":"Pepco","tipo":"Esercente","importo":-4,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-18","descrizione":"in's mercato","tipo":"Esercente","importo":-19.84,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-20","descrizione":"Action","tipo":"Esercente","importo":-3.67,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-20","descrizione":"Coop","tipo":"Esercente","importo":-19.27,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-20","descrizione":"Apple","tipo":"Esercente","importo":-0.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-04-21","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50.01,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-22","descrizione":"Arcaplanet Cc Settimo..","tipo":"Esercente","importo":-3.29,"macroarea":"Animali","conto":"REVOLUT"},{"date":"2026-04-22","descrizione":"Arcaplanet Cc Settimo..","tipo":"Esercente","importo":-6.9,"macroarea":"Animali","conto":"REVOLUT"},{"date":"2026-04-22","descrizione":"Coop","tipo":"Esercente","importo":-14.33,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-22","descrizione":"Coop","tipo":"Esercente","importo":-3.28,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-22","descrizione":"Action","tipo":"Esercente","importo":-2.78,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-23","descrizione":"Coop","tipo":"Esercente","importo":-16.08,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-24","descrizione":"Coop","tipo":"Esercente","importo":-4.9,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-24","descrizione":"Action","tipo":"Esercente","importo":-8.14,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-24","descrizione":"Pizzeria Del Maestro","tipo":"Esercente","importo":-8,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-04-25","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-26","descrizione":"Apple","tipo":"Esercente","importo":-3.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-04-26","descrizione":"Apple","tipo":"Esercente","importo":-7.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-04-26","descrizione":"Apple","tipo":"Esercente","importo":-9.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-04-27","descrizione":"Coop","tipo":"Esercente","importo":-5.97,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-27","descrizione":"Coop","tipo":"Esercente","importo":-3.19,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-27","descrizione":"Coop","tipo":"Esercente","importo":-7.31,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-27","descrizione":"Coop","tipo":"Esercente","importo":-12.74,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-27","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":40,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-30","descrizione":"Coop","tipo":"Esercente","importo":-15.94,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-04-30","descrizione":"Action","tipo":"Esercente","importo":-5.76,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-04-30","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":30,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-04-30","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-01","descrizione":"Lidl","tipo":"Esercente","importo":-3.19,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-01","descrizione":"Mix Markt","tipo":"Esercente","importo":-68.94,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-03","descrizione":"Action","tipo":"Esercente","importo":-7.86,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-03","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-04","descrizione":"Coop","tipo":"Esercente","importo":-11.58,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-04","descrizione":"Coop","tipo":"Esercente","importo":-9.8,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-04","descrizione":"Action","tipo":"Esercente","importo":-6.26,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-04","descrizione":"in's mercato","tipo":"Esercente","importo":-5.17,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-05","descrizione":"Action","tipo":"Esercente","importo":-3.98,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-05","descrizione":"Coop","tipo":"Esercente","importo":-7.66,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-06","descrizione":"Action","tipo":"Esercente","importo":-7.55,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-06","descrizione":"Coop","tipo":"Esercente","importo":-4.24,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-06","descrizione":"Tabaccheria","tipo":"Esercente","importo":-10,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-05-06","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":30,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-07","descrizione":"in's mercato","tipo":"Esercente","importo":-14.23,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-07","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":30,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-08","descrizione":"Action","tipo":"Esercente","importo":-2.78,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-08","descrizione":"Tabaccheria Mantovani","tipo":"Esercente","importo":-9,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-05-08","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-09","descrizione":"Action","tipo":"Esercente","importo":-5.66,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-10","descrizione":"Esselunga","tipo":"Esercente","importo":-74.45,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-10","descrizione":"Action","tipo":"Esercente","importo":-5,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-10","descrizione":"Apple","tipo":"Esercente","importo":-2.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-05-10","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-11","descrizione":"Apple","tipo":"Esercente","importo":-9.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-05-11","descrizione":"Esselunga","tipo":"Esercente","importo":-6.37,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-11","descrizione":"Esselunga","tipo":"Esercente","importo":-4.89,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-12","descrizione":"Esselunga","tipo":"Esercente","importo":-5.11,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-14","descrizione":"Action","tipo":"Esercente","importo":-3.97,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-14","descrizione":"Esselunga","tipo":"Esercente","importo":-13.56,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-14","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-15","descrizione":"Esselunga","tipo":"Esercente","importo":-16.3,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-16","descrizione":"Apple","tipo":"Esercente","importo":-9.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-05-16","descrizione":"Apple","tipo":"Esercente","importo":-9.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-05-16","descrizione":"Coop","tipo":"Esercente","importo":-13.03,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-16","descrizione":"Coop","tipo":"Esercente","importo":-6.77,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-16","descrizione":"Action","tipo":"Esercente","importo":-1.95,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-16","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-18","descrizione":"Coop","tipo":"Esercente","importo":-10.82,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-18","descrizione":"Temu","tipo":"Esercente","importo":-7.21,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-18","descrizione":"Too Good To Go","tipo":"Esercente","importo":-3.99,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-05-18","descrizione":"Too Good To Go","tipo":"Esercente","importo":-9.99,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-05-20","descrizione":"Apple","tipo":"Esercente","importo":-0.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-05-20","descrizione":"Action","tipo":"Esercente","importo":-4.97,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-20","descrizione":"Esselunga","tipo":"Esercente","importo":-22.4,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-20","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":75,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-20","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":1.01,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-21","descrizione":"Action","tipo":"Esercente","importo":-5.91,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-21","descrizione":"Coop","tipo":"Esercente","importo":-7.73,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-21","descrizione":"Mix Markt","tipo":"Esercente","importo":-44.46,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-21","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-22","descrizione":"Prelievo da Pocket","tipo":"Altri","importo":-5,"macroarea":"Trasf. interno Revolut (Pocket) - escluso","conto":"REVOLUT"},{"date":"2026-05-22","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":5,"macroarea":"Trasf. interno Revolut (Pocket) - escluso","conto":"REVOLUT"},{"date":"2026-05-23","descrizione":"McDonald's","tipo":"Esercente","importo":-13.8,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-05-23","descrizione":"McDonald's","tipo":"Esercente","importo":-13.04,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-05-23","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-23","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":100,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-24","descrizione":"Redcare","tipo":"Esercente","importo":-29.5,"macroarea":"Salute/Bellezza","conto":"REVOLUT"},{"date":"2026-05-24","descrizione":"Pepco","tipo":"Esercente","importo":-15.4,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-24","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":25,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-25","descrizione":"Coop","tipo":"Esercente","importo":-0.78,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-25","descrizione":"Coop","tipo":"Esercente","importo":-12.3,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-25","descrizione":"Number One Sas Di Mett","tipo":"Esercente","importo":-3,"macroarea":"Altro","conto":"REVOLUT"},{"date":"2026-05-25","descrizione":"Tabaccheria","tipo":"Esercente","importo":-5.5,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-05-25","descrizione":"Esselunga","tipo":"Esercente","importo":-112.12,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-26","descrizione":"Esselunga","tipo":"Esercente","importo":-18.35,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-27","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-28","descrizione":"Action","tipo":"Esercente","importo":-5.17,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-28","descrizione":"Action","tipo":"Esercente","importo":-3.73,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-28","descrizione":"Coop","tipo":"Esercente","importo":-3.25,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-28","descrizione":"Esselunga","tipo":"Esercente","importo":-8.9,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-29","descrizione":"Coop","tipo":"Esercente","importo":-8.5,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-29","descrizione":"Esselunga","tipo":"Esercente","importo":-9.09,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-30","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-05-30","descrizione":"Action","tipo":"Esercente","importo":-3.56,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-05-30","descrizione":"Esselunga","tipo":"Esercente","importo":-4.48,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-05-30","descrizione":"Esselunga","tipo":"Esercente","importo":-5.33,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-01","descrizione":"Esselunga","tipo":"Esercente","importo":-19.79,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-02","descrizione":"Action","tipo":"Esercente","importo":-3.57,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-03","descrizione":"Esselunga","tipo":"Esercente","importo":-5.93,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-03","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":20,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-04","descrizione":"Esselunga","tipo":"Esercente","importo":-41.3,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-04","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":40,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-05","descrizione":"Coop","tipo":"Esercente","importo":-4.9,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-05","descrizione":"Tabaccheria Ricevitoria Di Mantovani Davide","tipo":"Esercente","importo":-9,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-06-05","descrizione":"Action","tipo":"Esercente","importo":-2.78,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-08","descrizione":"Coop","tipo":"Esercente","importo":-9.41,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-08","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-08","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-09","descrizione":"Coop","tipo":"Esercente","importo":-27.67,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-09","descrizione":"Action","tipo":"Esercente","importo":-38.1,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-10","descrizione":"Esselunga","tipo":"Esercente","importo":-11.91,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-10","descrizione":"Caffè Vergnano 1882","tipo":"Esercente","importo":-2,"macroarea":"Bar/Ristorazione","conto":"REVOLUT"},{"date":"2026-06-11","descrizione":"Coop","tipo":"Esercente","importo":-1.24,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-11","descrizione":"Action","tipo":"Esercente","importo":-3.97,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-11","descrizione":"Esselunga","tipo":"Esercente","importo":-9.79,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-12","descrizione":"Esselunga","tipo":"Esercente","importo":-11.83,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-13","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":30,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-14","descrizione":"Temu","tipo":"Esercente","importo":-10.48,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-14","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":30,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-15","descrizione":"Esselunga","tipo":"Esercente","importo":-16.64,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-15","descrizione":"Esselunga","tipo":"Esercente","importo":-9.68,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-16","descrizione":"Coop","tipo":"Esercente","importo":-7.96,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-16","descrizione":"Coop","tipo":"Esercente","importo":-8.97,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-18","descrizione":"Action","tipo":"Esercente","importo":-3,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-18","descrizione":"Coop","tipo":"Esercente","importo":-5.08,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-18","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":40,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-19","descrizione":"Esselunga","tipo":"Esercente","importo":-21.04,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-20","descrizione":"Apple","tipo":"Esercente","importo":-0.99,"macroarea":"Abbonamenti/Tecnologia","conto":"REVOLUT"},{"date":"2026-06-20","descrizione":"Tabaccheria","tipo":"Esercente","importo":-5.5,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-06-22","descrizione":"Coop","tipo":"Esercente","importo":-3.75,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-22","descrizione":"Esselunga","tipo":"Esercente","importo":-10.08,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-22","descrizione":"Esselunga","tipo":"Esercente","importo":-14.66,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-22","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":46.01,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-23","descrizione":"Action","tipo":"Esercente","importo":-5.76,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-23","descrizione":"Esselunga","tipo":"Esercente","importo":-16.46,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-24","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-24","descrizione":"in's mercato","tipo":"Esercente","importo":-9.76,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-24","descrizione":"Esselunga","tipo":"Esercente","importo":-13.48,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-25","descrizione":"Action","tipo":"Esercente","importo":-5.94,"macroarea":"Casa/Bazar","conto":"REVOLUT"},{"date":"2026-06-25","descrizione":"Coop","tipo":"Esercente","importo":-8.66,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-25","descrizione":"Tabaccheria","tipo":"Esercente","importo":-5.3,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-06-26","descrizione":"Tabaccheria Mantovani","tipo":"Esercente","importo":-9,"macroarea":"Tabacchi","conto":"REVOLUT"},{"date":"2026-06-26","descrizione":"Coop","tipo":"Esercente","importo":-6.07,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"},{"date":"2026-06-26","descrizione":"Accredita EUR Yulia da EUR","tipo":"Altri","importo":50,"macroarea":"Entrata (ricarica da BBVA)","conto":"REVOLUT"},{"date":"2026-06-27","descrizione":"Esselunga","tipo":"Esercente","importo":-11.76,"macroarea":"Spesa alimentari/supermercato","conto":"REVOLUT"}];
+
+const fmt = n => n.toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:2});
+
+function desc(r) {
+  return r.causale || r.descrizione || '';
+}
+
+// --- Lettura del file Excel direttamente nel browser ---
+const MONTH_MAP = {gen:'01',feb:'02',mar:'03',apr:'04',mag:'05',giu:'06',lug:'07',ago:'08',set:'09',ott:'10',nov:'11',dic:'12'};
+
+function parseDataItaliana(s) {
+  if (!s) return null;
+  if (typeof s !== 'string') return null;
+  if (s.includes('/')) {
+    const [d, m, y] = s.split('/');
+    return `${y}-${m}-${d}`;
+  }
+  const parti = s.split(' ');
+  if (parti.length === 3) {
+    const [d, mese, y] = parti;
+    return `${y}-${MONTH_MAP[mese.toLowerCase()] || '00'}-${d.padStart(2,'0')}`;
+  }
+  return s;
+}
+
+function estraiMovimentiDaWorkbook(wb) {
+  const ws = wb.Sheets['Dettaglio movimenti'];
+  if (!ws) throw new Error('Foglio "Dettaglio movimenti" non trovato nel file.');
+  const righe = XLSX.utils.sheet_to_json(ws, {header:1, defval:null}).filter(r => r.some(c => c !== null));
+
+  const risultato = [];
+  let modalita = null;
+  for (const r of righe) {
+    if (typeof r[0] === 'string' && r[0].includes('DETTAGLIO MOVIMENTI - BBVA')) { modalita = 'BBVA'; continue; }
+    if (typeof r[0] === 'string' && r[0].includes('DETTAGLIO MOVIMENTI - REVOLUT')) { modalita = 'REVOLUT'; continue; }
+    if (r[0] === 'Data') continue;
+    if (!modalita) continue;
+    risultato.push({
+      date: parseDataItaliana(r[0]),
+      causale: modalita === 'BBVA' ? r[1] : undefined,
+      descrizione: modalita === 'REVOLUT' ? r[1] : undefined,
+      movimento: r[2],
+      importo: r[3],
+      macroarea: r[4],
+      conto: modalita
+    });
+  }
+  if (risultato.length === 0) throw new Error('Nessun movimento trovato: controlla che la struttura del file non sia cambiata.');
+  return risultato;
+}
+
+function caricaFile(file) {
+  const statusEl = document.getElementById('loadStatus');
+  statusEl.className = 'status';
+  statusEl.textContent = 'Lettura in corso...';
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, {type:'array'});
+      const nuoviDati = estraiMovimentiDaWorkbook(wb);
+      RAW = nuoviDati;
+      populateMacroOptions();
+      render();
+      statusEl.className = 'status ok';
+      statusEl.textContent = `Caricato "${file.name}" — ${nuoviDati.length} movimenti (aggiornato ora)`;
+    } catch (err) {
+      statusEl.className = 'status err';
+      statusEl.textContent = 'Errore: ' + err.message;
+    }
+  };
+  reader.onerror = () => {
+    statusEl.className = 'status err';
+    statusEl.textContent = 'Errore durante la lettura del file.';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// Giri di denaro tra i conti propri (BBVA <-> Revolut, salvadanaio, Pocket) e interessi
+// bancari: non sono entrate/uscite reali, vanno escluse per non falsare i totali.
+const INTERNAL_MACROAREE = new Set([
+  'Ricariche Revolut',
+  'Entrata (ricarica da BBVA)',
+  'Giroconto interno (salvadanaio BBVA)',
+  'Trasf. interno Revolut (Pocket) - escluso',
+  'Spese/interessi bancari'
+]);
+
+function applyFilters() {
+  const conto = document.getElementById('fConto').value;
+  const macro = document.getElementById('fMacro').value;
+  const from = document.getElementById('fFrom').value.trim();
+  const to = document.getElementById('fTo').value.trim();
+  const tipo = document.getElementById('fTipo').value;
+  const search = document.getElementById('fSearch').value.trim().toLowerCase();
+
+  return RAW.filter(r => {
+    if (conto && r.conto !== conto) return false;
+    if (macro && r.macroarea !== macro) return false;
+    if (from && r.date < from) return false;
+    if (to && r.date > to) return false;
+    if (tipo === 'uscite' && r.importo >= 0) return false;
+    if (tipo === 'entrate' && r.importo < 0) return false;
+    if (search) {
+      const haystack = `${desc(r)} ${r.macroarea} ${r.conto}`.toLowerCase();
+      if (!haystack.includes(search)) return false;
+    }
+    return true;
+  });
+}
+
+function populateMacroOptions() {
+  const sel = document.getElementById('fMacro');
+  sel.innerHTML = '<option value="">Tutte</option>';
+  const macros = [...new Set(RAW.map(r => r.macroarea))].sort();
+  for (const m of macros) {
+    const opt = document.createElement('option');
+    opt.value = m; opt.textContent = m;
+    sel.appendChild(opt);
+  }
+}
+
+Chart.register(ChartDataLabels);
+Chart.defaults.set('plugins.datalabels', { display: false }); // disattivato di default, attivato solo dove serve
+
+let charts = {};
+function destroyCharts() {
+  Object.values(charts).forEach(c => c && c.destroy());
+  charts = {};
+}
+
+function render() {
+  const rows = applyFilters();
+  destroyCharts();
+
+  // KPIs (escludendo i giri di denaro interni tra i propri conti)
+  const realRows = rows.filter(r => !INTERNAL_MACROAREE.has(r.macroarea));
+  const totEntrate = realRows.filter(r=>r.importo>0).reduce((s,r)=>s+r.importo,0);
+  const totUscite = realRows.filter(r=>r.importo<0).reduce((s,r)=>s+r.importo,0);
+  const saldo = totEntrate + totUscite;
+  const nMov = rows.length;
+
+  const kpis = document.getElementById('kpis');
+  kpis.innerHTML = `
+    <div class="kpi"><div class="label">Totale entrate</div><div class="value pos">+${fmt(totEntrate)} EUR</div></div>
+    <div class="kpi"><div class="label">Totale uscite</div><div class="value neg">${fmt(totUscite)} EUR</div></div>
+    <div class="kpi"><div class="label">Saldo netto</div><div class="value ${saldo>=0?'pos':'neg'}">${saldo>=0?'+':''}${fmt(saldo)} EUR</div></div>
+    <div class="kpi"><div class="label">N. movimenti</div><div class="value">${nMov}</div></div>
+  `;
+
+  // Spese per macroarea (solo uscite reali, escludendo i giri di denaro interni)
+  const byMacro = {};
+  for (const r of realRows) {
+    if (r.importo >= 0) continue;
+    byMacro[r.macroarea] = (byMacro[r.macroarea] || 0) + (-r.importo);
+  }
+  const macroSorted = Object.entries(byMacro).sort((a,b)=>b[1]-a[1]);
+  const totSpesaComplessiva = Math.abs(totUscite) || 1; // base per le percentuali (evita divisione per 0)
+  const pct = v => (v / totSpesaComplessiva * 100).toFixed(1) + '%';
+
+  charts.macro = new Chart(document.getElementById('chartMacro'), {
+    type: 'bar',
+    data: {
+      labels: macroSorted.map(d=>d[0]),
+      datasets: [{ label: 'Spesa (EUR)', data: macroSorted.map(d=>d[1]), backgroundColor: '#60a5fa' }]
+    },
+    options: {
+      indexAxis: 'y',
+      plugins: {
+        legend: { display: false },
+        datalabels: {
+          display: true,
+          color: '#e8e9ed',
+          anchor: 'end',
+          align: 'end',
+          font: { size: 11 },
+          formatter: v => pct(v)
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#9aa0ad' }, grid: { color: '#2a2e3a' } },
+        y: { ticks: { color: '#9aa0ad' }, grid: { display: false } }
+      }
+    }
+  });
+
+  const top = macroSorted.slice(0, 8);
+  const palette = ['#60a5fa','#f87171','#4ade80','#fbbf24','#a78bfa','#fb923c','#34d399','#f472b6','#94a3b8'];
+  charts.pie = new Chart(document.getElementById('chartPie'), {
+    type: 'doughnut',
+    data: {
+      labels: top.map(d=>`${d[0]} (${pct(d[1])})`),
+      datasets: [{ data: top.map(d=>d[1]), backgroundColor: palette }]
+    },
+    options: {
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#9aa0ad', boxWidth: 12, font: {size: 10} } },
+        datalabels: {
+          display: true,
+          color: '#0f1117',
+          font: { size: 11, weight: 'bold' },
+          formatter: v => pct(v)
+        }
+      }
+    }
+  });
+
+  // Andamento mensile (solo flussi reali)
+  const byMonth = {};
+  for (const r of realRows) {
+    const ym = r.date.slice(0,7);
+    if (!byMonth[ym]) byMonth[ym] = {entrate:0, uscite:0};
+    if (r.importo >= 0) byMonth[ym].entrate += r.importo;
+    else byMonth[ym].uscite += -r.importo;
+  }
+  const months = Object.keys(byMonth).sort();
+  charts.monthly = new Chart(document.getElementById('chartMonthly'), {
+    type: 'bar',
+    data: {
+      labels: months,
+      datasets: [
+        { label: 'Entrate', data: months.map(m=>byMonth[m].entrate), backgroundColor: '#4ade80' },
+        { label: 'Uscite', data: months.map(m=>byMonth[m].uscite), backgroundColor: '#f87171' }
+      ]
+    },
+    options: {
+      plugins: { legend: { labels: { color: '#9aa0ad' } } },
+      scales: {
+        x: { ticks: { color: '#9aa0ad' }, grid: { display:false } },
+        y: { ticks: { color: '#9aa0ad' }, grid: { color: '#2a2e3a' } }
+      }
+    }
+  });
+
+  // Saldo cumulato (solo flussi reali)
+  const sortedRows = [...realRows].sort((a,b)=>a.date.localeCompare(b.date));
+  let cum = 0;
+  const cumLabels = [];
+  const cumValues = [];
+  for (const r of sortedRows) {
+    cum += r.importo;
+    cumLabels.push(r.date);
+    cumValues.push(cum);
+  }
+  charts.cumulative = new Chart(document.getElementById('chartCumulative'), {
+    type: 'line',
+    data: {
+      labels: cumLabels,
+      datasets: [{ label: 'Saldo cumulato', data: cumValues, borderColor: '#60a5fa', backgroundColor: 'rgba(96,165,250,0.15)', fill: true, tension: 0.15, pointRadius: 0 }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#9aa0ad', maxRotation: 0, autoSkip: true, maxTicksLimit: 10 }, grid: { display:false } },
+        y: { ticks: { color: '#9aa0ad' }, grid: { color: '#2a2e3a' } }
+      }
+    }
+  });
+
+  // Tabella
+  const tbody = document.getElementById('tbody');
+  const sortedDesc = [...rows].sort((a,b)=>b.date.localeCompare(a.date));
+  tbody.innerHTML = sortedDesc.map(r => `
+    <tr>
+      <td>${r.date}</td>
+      <td>${r.conto}</td>
+      <td>${desc(r)}</td>
+      <td>${r.macroarea}</td>
+      <td class="${r.importo>=0?'amount-pos':'amount-neg'}">${r.importo>=0?'+':''}${fmt(r.importo)}</td>
+    </tr>
+  `).join('');
+  document.getElementById('rowCount').textContent = rows.length + ' righe';
+}
+
+populateMacroOptions();
+['fConto','fMacro','fFrom','fTo','fTipo','fSearch'].forEach(id => {
+  document.getElementById(id).addEventListener('input', render);
+  document.getElementById(id).addEventListener('change', render);
+});
+render();
+
+// --- Esportazione dati filtrati in Excel ---
+document.getElementById('btnExport').addEventListener('click', () => {
+  const rows = applyFilters();
+  const sortedDesc = [...rows].sort((a,b)=>b.date.localeCompare(a.date));
+  const dataExport = sortedDesc.map(r => ({
+    Data: r.date,
+    Conto: r.conto,
+    Descrizione: desc(r),
+    Macroarea: r.macroarea,
+    'Importo (EUR)': r.importo
+  }));
+  const ws = XLSX.utils.json_to_sheet(dataExport);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Movimenti filtrati');
+  const oggi = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `Spending Review - export ${oggi}.xlsx`);
+});
+
+// --- Caricamento file: tasto, file input, drag & drop ---
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+
+document.getElementById('btnCarica').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) caricaFile(fileInput.files[0]);
+});
+
+['dragenter','dragover'].forEach(evt =>
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('dragover'); })
+);
+['dragleave','drop'].forEach(evt =>
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('dragover'); })
+);
+dropzone.addEventListener('drop', e => {
+  const file = e.dataTransfer.files[0];
+  if (file) caricaFile(file);
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+}
+</script>
+</body>
+</html>
